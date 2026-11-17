@@ -1358,7 +1358,7 @@ rabuplot <- function(phylo_ob,
   }
 
   # --- ORIGINAL RETAINED: Calculate pvalue for outcomes ---
-  if(p_val==TRUE & ((bar_chart==TRUE & bar_chart_stacked==FALSE) | bar_chart==FALSE) & is.null(color_by)){
+  if(p_val==TRUE & ((bar_chart==TRUE & bar_chart_stacked==FALSE) | bar_chart==FALSE)){
     if(is.null(facet_wrap)) molten$wrap <- ""
     if(!is.null(facet_wrap)) {
       pval <- data.frame(pval=pval[gsub('_',' ',pval$variable) %in% ordered,]$pval,p_adjust=pval[gsub('_',' ',pval$variable) %in% ordered,]$p_adjust, variable=gsub('_',' ',pval[gsub('_',' ',pval$variable) %in% ordered,]$variable),wrap=pval[gsub('_',' ',pval$variable) %in% ordered,]$wrap)
@@ -1504,22 +1504,22 @@ rabuplot <- function(phylo_ob,
   }
   if(p_stars==TRUE & p_val==TRUE) {
     if (p_adjust_only) {
-      p <- p + geom_text(data=pval,aes(x=variable,y=y,label=paste(stars.pval(p_adjust))) ,size=3,hjust=1)
+      p <- p + geom_text(data=pval,aes(x=variable,y=y,label=paste(stars.pval(p_adjust))),inherit.aes=FALSE,size=3,hjust=1)
     } else {
-      p <- p + geom_text(data=pval,aes(x=variable,y=y,label=paste(stars.pval(pval))) ,size=3,hjust=1)
+      p <- p + geom_text(data=pval,aes(x=variable,y=y,label=paste(stars.pval(pval))),inherit.aes=FALSE,size=3,hjust=1)
     }
   }
 
   if(p_stars==FALSE & p_val==TRUE & (bar_chart==FALSE | (bar_chart==TRUE & bar_chart_stacked==FALSE))){
     if (p_adjust_only) {
-      p <- p + geom_text(data=pval,aes(x=variable,y=y,label=ifelse(p_adjust<0.05, paste(format.pval(p_adjust,1,0.001,nsmall=3)),"")) ,size=3,hjust=1,fontface="bold")
-      p <- p + geom_text(data=pval,aes(x=variable,y=y,label=ifelse(p_adjust>=0.05, paste(format.pval(p_adjust,1,0.001,nsmall=3)),"")) ,size=3,hjust=1)
+      p <- p + geom_text(data=pval,aes(x=variable,y=y,label=ifelse(p_adjust<0.05, paste(format.pval(p_adjust,1,0.001,nsmall=3)),"")),inherit.aes=FALSE,size=3,hjust=1,fontface="bold")
+      p <- p + geom_text(data=pval,aes(x=variable,y=y,label=ifelse(p_adjust>=0.05, paste(format.pval(p_adjust,1,0.001,nsmall=3)),"")),inherit.aes=FALSE,size=3,hjust=1)
     } else {
-      p <- p + geom_text(data=pval,aes(x=variable,y=y,label=ifelse(pval<0.05, paste(format.pval(pval,1,0.001,nsmall=3)),"")) ,size=3,hjust=1,fontface="bold")
-      p <- p + geom_text(data=pval,aes(x=variable,y=y,label=ifelse(pval>=0.05, paste(format.pval(pval,1,0.001,nsmall=3)),"")) ,size=3,hjust=1)
+      p <- p + geom_text(data=pval,aes(x=variable,y=y,label=ifelse(pval<0.05, paste(format.pval(pval,1,0.001,nsmall=3)),"")),inherit.aes=FALSE,size=3,hjust=1,fontface="bold")
+      p <- p + geom_text(data=pval,aes(x=variable,y=y,label=ifelse(pval>=0.05, paste(format.pval(pval,1,0.001,nsmall=3)),"")),inherit.aes=FALSE,size=3,hjust=1)
       if(p_adjust){
-        p <- p + geom_text(data=pval,aes(x=variable,y=y_adjust,label=ifelse(p_adjust<0.05, paste(format.pval(p_adjust,1,0.001,nsmall=3)),"")) ,size=3,hjust=1,fontface="bold")
-        p <- p + geom_text(data=pval,aes(x=variable,y=y_adjust,label=ifelse(p_adjust>=0.05, paste(format.pval(p_adjust,1,0.001,nsmall=3)),"")) ,size=3,hjust=1)
+        p <- p + geom_text(data=pval,aes(x=variable,y=y_adjust,label=ifelse(p_adjust<0.05, paste(format.pval(p_adjust,1,0.001,nsmall=3)),"")),inherit.aes=FALSE,size=3,hjust=1,fontface="bold")
+        p <- p + geom_text(data=pval,aes(x=variable,y=y_adjust,label=ifelse(p_adjust>=0.05, paste(format.pval(p_adjust,1,0.001,nsmall=3)),"")),inherit.aes=FALSE,size=3,hjust=1)
       }
     }
     if(stats=="mixed" & !is.null(facet_wrap)){
