@@ -165,6 +165,10 @@ rabuplot <- function(phylo_ob,
     if (main == "Relative abundance plot") main <- ""
     if (xlabs == "Relative abundance (%)") xlabs <- "log2FC"
   }
+  if (relative_abun == FALSE && volcano_plot == FALSE) {
+    if (xlabs == "Relative abundance (%)") xlabs <- "Abundance"
+    if (ylabs == "Average relative abundance") ylabs <- "Average abundance"
+  }
   if(bar_chart_stacked==TRUE) {
     bar_chart=TRUE
     p_val=FALSE
@@ -1385,8 +1389,15 @@ rabuplot <- function(phylo_ob,
   }
 
   if(bar_chart==FALSE){
-    if(ncol(tax)>=6) molten$value <- molten$value+1e-6 #add pseudocount for log scale 0;
-    else   molten$value <- molten$value+0.001 #add pseudocount for log scale 0;
+    if (relative_abun == TRUE) {
+      if(ncol(tax)>=6) molten$value <- molten$value+1e-6 #add pseudocount for log scale 0;
+      else   molten$value <- molten$value+0.001 #add pseudocount for log scale 0;
+    } else if (log == TRUE) {
+      nz_vals <- molten$value[molten$value > 0]
+      min_nz <- if (length(nz_vals) > 0) min(nz_vals, na.rm = TRUE) else 1
+      abs_pseudo <- if (min_nz >= 1) 0.1 else min(1e-6, 10^(floor(log10(min_nz)) - 1))
+      molten$value <- molten$value + abs_pseudo
+    }
     ordered <- levels(factor(molten$colvar))
     p <- ggplot(molten, aes(x=variable, y=value, fill=predictor2)) +
       {if(violin){geom_violin(scale = violin_scale,width = 0.65, position=position_dodge(width=0.9),size=1, color="#00000000")} else {geom_boxplot(width = 0.55, position=position_dodge(width=0.8),size=0.3,outlier.size = 0,outlier.color = "grey")}}+
@@ -1442,54 +1453,131 @@ rabuplot <- function(phylo_ob,
   }
 
   if(p_val==TRUE){
-    if(log==FALSE){
-      if(bar_chart==TRUE) pval$y <- max(molten_mean$value)*1.10
-      else pval$y <- max(molten$value)*1.15
-    }
-    else pval$y <-ifelse(log_max==100,10,ifelse(log_max==10,0.126,0.0126))
-    if(p_adjust==TRUE){
-      if(log==FALSE & bar_chart==FALSE) pval$y_adjust <- 1.22
-      if(log==FALSE & bar_chart==TRUE) pval$y_adjust <- max(molten_mean$value)*1.25
-      if(log==TRUE) pval$y_adjust <- ifelse(log_max==100,105,ifelse(log_max==10,1.26,0.126))
+    if (relative_abun == FALSE) {
+      max_abs_val <- if (bar_chart) max(molten_mean$value, na.rm = TRUE) else max(molten$value, na.rm = TRUE)
+      if (!is.finite(max_abs_val) || max_abs_val <= 0) max_abs_val <- 1
+
+      if (log == FALSE) {
+        pval$y <- max_abs_val * 1.15
+        if (p_adjust == TRUE) pval$y_adjust <- max_abs_val * 1.32
+      } else {
+        max_pow <- ceiling(log10(max(max_abs_val, 10)))
+        top_anchor <- max(max_abs_val, 10^max_pow)
+        pval$y <- top_anchor * 7
+        if (p_adjust == TRUE) pval$y_adjust <- top_anchor * 70
+      }
+    } else {
+      if(log==FALSE){
+        if(bar_chart==TRUE) pval$y <- max(molten_mean$value)*1.10
+        else pval$y <- max(molten$value)*1.15
+      }
+      else pval$y <-ifelse(log_max==100,10,ifelse(log_max==10,0.126,0.0126))
+      if(p_adjust==TRUE){
+        if(log==FALSE & bar_chart==FALSE) pval$y_adjust <- 1.22
+        if(log==FALSE & bar_chart==TRUE) pval$y_adjust <- max(molten_mean$value)*1.25
+        if(log==TRUE) pval$y_adjust <- ifelse(log_max==100,105,ifelse(log_max==10,1.26,0.126))
+      }
     }
   }
 
   if(log==TRUE){
-    if(p_val==FALSE){
-      if(log_max == 100)  p <- p+ scale_y_log10(breaks=c(.000001,.001,.01,.1,1),labels=c("0%","0.1%","1%","10%","100%"))
-      if(log_max == 10)  p <- p+ scale_y_log10(limits=c(0.001,0.13),breaks=c(.001,.01,.05,.1),labels=c("0%","1%","5%","10%"))
-      if(log_max == 1)  p <- p+ scale_y_log10(limits=c(0.001,0.013),breaks=c(.001,.01),labels=c("0%","1%"))
-    }
-    if(p_val==TRUE){
-      if(p_adjust && !p_adjust_only){
-        if(log_max == 100)  p <- p+ scale_y_log10(breaks=c(.000001,.001,.01,.1,1,7,70),labels=c("0%","0.1%","1%","10%","100%", "P-value", "q-value"))
-        if(log_max == 10)  p <- p+ scale_y_log10(breaks=c(.001,.01,.05,0.1,0.126,1.26),labels=c("0%","1%","5%","10%", "P-value", "q-value"))
-        if(log_max == 1)  p <- p+ scale_y_log10(breaks=c(.001,.01,0.0126,0.126),labels=c("0%","1%", "P-value", "q-value"))
+    if (relative_abun == FALSE) {
+      max_abs_val <- max(molten$value, na.rm = TRUE)
+      if (!is.finite(max_abs_val) || max_abs_val <= 0) max_abs_val <- 1
+      min_abs_val <- min(molten$value, na.rm = TRUE)
+      zero_tick <- if (is.finite(min_abs_val) && min_abs_val > 0 && min_abs_val <= 0.1) min_abs_val else 0.1
+
+      min_pow <- if (zero_tick < 0.1) ceiling(log10(zero_tick)) + 1 else 0
+      max_pow <- ceiling(log10(max(max_abs_val, 10)))
+      pow_seq <- seq(min_pow, max_pow)
+      if (length(pow_seq) > 6) {
+        pow_seq <- unique(c(seq(min_pow, max_pow, by = 2), max_pow))
       }
-      else{
-        single_p_label <- if (p_adjust_only) "q-value" else "P-value"
-        if(log_max == 100)  p <- p+ scale_y_log10(breaks=c(.000001,.001,.01,.1,1,7),labels=c("0%","0.1%","1%","10%","100%", single_p_label))
-        if(log_max == 10)  p <- p+ scale_y_log10(breaks=c(.001,.01,.05,0.10,0.126),labels=c("0%","1%","5%","10%", single_p_label))
-        if(log_max == 1)  p <- p+ scale_y_log10(breaks=c(.001,.01,0.0126),labels=c("0%","1%", single_p_label))
+      data_breaks <- 10^pow_seq
+      data_labels <- format(data_breaks, scientific = FALSE, trim = TRUE, big.mark = ",")
+      base_breaks <- c(zero_tick, data_breaks)
+      base_labels <- c("0", data_labels)
+
+      if (p_val == FALSE) {
+        p <- p + scale_y_log10(breaks = base_breaks, labels = base_labels)
+      } else {
+        top_anchor <- max(max_abs_val, max(data_breaks))
+        if (p_adjust && !p_adjust_only) {
+          p <- p + scale_y_log10(
+            breaks = c(base_breaks, top_anchor * 7, top_anchor * 70),
+            labels = c(base_labels, "P-value", "q-value")
+          )
+        } else {
+          single_p_label <- if (p_adjust_only) "q-value" else "P-value"
+          p <- p + scale_y_log10(
+            breaks = c(base_breaks, top_anchor * 7),
+            labels = c(base_labels, single_p_label)
+          )
+        }
+      }
+    } else {
+      if(p_val==FALSE){
+        if(log_max == 100)  p <- p+ scale_y_log10(breaks=c(.000001,.001,.01,.1,1),labels=c("0%","0.1%","1%","10%","100%"))
+        if(log_max == 10)  p <- p+ scale_y_log10(limits=c(0.001,0.13),breaks=c(.001,.01,.05,.1),labels=c("0%","1%","5%","10%"))
+        if(log_max == 1)  p <- p+ scale_y_log10(limits=c(0.001,0.013),breaks=c(.001,.01),labels=c("0%","1%"))
+      }
+      if(p_val==TRUE){
+        if(p_adjust && !p_adjust_only){
+          if(log_max == 100)  p <- p+ scale_y_log10(breaks=c(.000001,.001,.01,.1,1,7,70),labels=c("0%","0.1%","1%","10%","100%", "P-value", "q-value"))
+          if(log_max == 10)  p <- p+ scale_y_log10(breaks=c(.001,.01,.05,0.1,0.126,1.26),labels=c("0%","1%","5%","10%", "P-value", "q-value"))
+          if(log_max == 1)  p <- p+ scale_y_log10(breaks=c(.001,.01,0.0126,0.126),labels=c("0%","1%", "P-value", "q-value"))
+        }
+        else{
+          single_p_label <- if (p_adjust_only) "q-value" else "P-value"
+          if(log_max == 100)  p <- p+ scale_y_log10(breaks=c(.000001,.001,.01,.1,1,7),labels=c("0%","0.1%","1%","10%","100%", single_p_label))
+          if(log_max == 10)  p <- p+ scale_y_log10(breaks=c(.001,.01,.05,0.10,0.126),labels=c("0%","1%","5%","10%", single_p_label))
+          if(log_max == 1)  p <- p+ scale_y_log10(breaks=c(.001,.01,0.0126),labels=c("0%","1%", single_p_label))
+        }
       }
     }
   }
 
   if(log==FALSE){
-    if(p_val==FALSE) p <- p + scale_y_continuous(breaks=c(0,.25,.50,.75,1),labels=c("0%","25%","50%","75%","100%"))
-    if(p_val==TRUE){
-      if(p_adjust==TRUE && !p_adjust_only) {
-        if(max(molten_mean$value)<=1 & max(molten_mean$value)>=0.75) p <- p + scale_y_continuous(breaks=c(0,.25,.50,.75,1,max(molten_mean$value)*1.07,max(molten_mean$value)*1.25),labels=c("0%","25%","50%","75%","100%", "P-value", "q-value"))
-        if(max(molten_mean$value)<0.75 & max(molten_mean$value)>=0.50) p <- p + scale_y_continuous(breaks=c(0,.25,.50,max(molten_mean$value)*1.07,max(molten_mean$value)*1.25),labels=c("0%","25%","50%", "P-value", "q-value"))
-        if(max(molten_mean$value)<0.50 & max(molten_mean$value)>=0.25) p <- p + scale_y_continuous(breaks=c(0,.1,.2,.3,.4,max(molten_mean$value)*1.07,max(molten_mean$value)*1.25),labels=c("0%","10%","20%","30%","40%", "P-value", "q-value"))
-        if(max(molten_mean$value)<0.25) p <- p + scale_y_continuous(breaks=c(0,.05,.1,.15,.2,max(molten_mean$value)*1.07,max(molten_mean$value)*1.25),labels=c("0%","5%","10%","15%","20%", "P-value", "q-value"))
+    if (relative_abun == FALSE) {
+      max_abs_val <- if (bar_chart) max(molten_mean$value, na.rm = TRUE) else max(molten$value, na.rm = TRUE)
+      if (!is.finite(max_abs_val) || max_abs_val <= 0) max_abs_val <- 1
+      lin_breaks <- pretty(c(0, max_abs_val))
+      lin_breaks <- lin_breaks[lin_breaks >= 0 & lin_breaks <= max_abs_val * 1.05]
+      lin_labels <- format(lin_breaks, scientific = FALSE, trim = TRUE, big.mark = ",")
+
+      if (p_val == FALSE) {
+        p <- p + scale_y_continuous(breaks = lin_breaks, labels = lin_labels)
+      } else {
+        if (p_adjust == TRUE && !p_adjust_only) {
+          p <- p + scale_y_continuous(
+            breaks = c(lin_breaks, max_abs_val * 1.15, max_abs_val * 1.32),
+            labels = c(lin_labels, "P-value", "q-value")
+          )
+        } else {
+          single_p_label <- if (p_adjust_only) "q-value" else "P-value"
+          p <- p + scale_y_continuous(
+            breaks = c(lin_breaks, max_abs_val * 1.15),
+            labels = c(lin_labels, single_p_label)
+          )
+        }
       }
-      else {
-        single_p_label <- if (p_adjust_only) "q-value" else "P-value"
-        if(max(molten_mean$value)<=1 & max(molten_mean$value)>=0.75)  p <- p + scale_y_continuous(breaks=c(0,.25,.50,.75,1,max(molten_mean$value)*1.07),labels=c("0%","25%","50%","75%","100%", single_p_label))
-        if(max(molten_mean$value)<0.75 & max(molten_mean$value)>=0.50) p <- p + scale_y_continuous(breaks=c(0,.25,.50,max(molten_mean$value)*1.07),labels=c("0%","25%","50%", single_p_label))
-        if(max(molten_mean$value)<0.50 & max(molten_mean$value)>=0.25) p <- p + scale_y_continuous(breaks=c(0,.1,.2,.3,.4,max(molten_mean$value)*1.07),labels=c("0%","10%","20%","30%","40%", single_p_label))
-        if(max(molten_mean$value)<0.25) p <- p + scale_y_continuous(breaks=c(0,.05,.1,.15,.2,max(molten_mean$value)*1.07),labels=c("0%","5%","10%","15%","20%", single_p_label))
+    } else {
+      max_rel_val <- if (bar_chart) max(molten_mean$value, na.rm = TRUE) else max(molten$value, na.rm = TRUE)
+      if(p_val==FALSE) p <- p + scale_y_continuous(breaks=c(0,.25,.50,.75,1),labels=c("0%","25%","50%","75%","100%"))
+      if(p_val==TRUE){
+        if(p_adjust==TRUE && !p_adjust_only) {
+          if(max_rel_val<=1 & max_rel_val>=0.75) p <- p + scale_y_continuous(breaks=c(0,.25,.50,.75,1,max_rel_val*1.07,max_rel_val*1.25),labels=c("0%","25%","50%","75%","100%", "P-value", "q-value"))
+          if(max_rel_val<0.75 & max_rel_val>=0.50) p <- p + scale_y_continuous(breaks=c(0,.25,.50,max_rel_val*1.07,max_rel_val*1.25),labels=c("0%","25%","50%", "P-value", "q-value"))
+          if(max_rel_val<0.50 & max_rel_val>=0.25) p <- p + scale_y_continuous(breaks=c(0,.1,.2,.3,.4,max_rel_val*1.07,max_rel_val*1.25),labels=c("0%","10%","20%","30%","40%", "P-value", "q-value"))
+          if(max_rel_val<0.25) p <- p + scale_y_continuous(breaks=c(0,.05,.1,.15,.2,max_rel_val*1.07,max_rel_val*1.25),labels=c("0%","5%","10%","15%","20%", "P-value", "q-value"))
+        }
+        else {
+          single_p_label <- if (p_adjust_only) "q-value" else "P-value"
+          if(max_rel_val<=1 & max_rel_val>=0.75)  p <- p + scale_y_continuous(breaks=c(0,.25,.50,.75,1,max_rel_val*1.07),labels=c("0%","25%","50%","75%","100%", single_p_label))
+          if(max_rel_val<0.75 & max_rel_val>=0.50) p <- p + scale_y_continuous(breaks=c(0,.25,.50,max_rel_val*1.07),labels=c("0%","25%","50%", single_p_label))
+          if(max_rel_val<0.50 & max_rel_val>=0.25) p <- p + scale_y_continuous(breaks=c(0,.1,.2,.3,.4,max_rel_val*1.07),labels=c("0%","10%","20%","30%","40%", single_p_label))
+          if(max_rel_val<0.25) p <- p + scale_y_continuous(breaks=c(0,.05,.1,.15,.2,max_rel_val*1.07),labels=c("0%","5%","10%","15%","20%", single_p_label))
+        }
       }
     }
   }
