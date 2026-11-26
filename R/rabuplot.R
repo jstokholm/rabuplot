@@ -536,10 +536,26 @@ rabuplot <- function(phylo_ob,
           n_facet_samples <- nrow(abund3)
           n_taxa_before_facet <- ncol(abund3)
 
-          raw_facet_mat <- abund_org[index_wrap, colnames(abund3), drop = FALSE]
-          rs_facet <- rowSums(raw_facet_mat, na.rm = TRUE)
-          rs_facet[rs_facet == 0] <- 1
-          rel_facet_mat <- sweep(raw_facet_mat, 1, rs_facet, "/")
+          if (relative_abun == TRUE) {
+            rel_facet_mat <- abund3
+          } else {
+            org_cols_facet <- intersect(colnames(abund3), colnames(abund_org))
+            raw_facet_mat <- abund_org[index_wrap, org_cols_facet, drop = FALSE]
+            rs_facet <- rowSums(raw_facet_mat, na.rm = TRUE)
+            rs_facet[rs_facet == 0] <- 1
+            rel_facet_mat <- sweep(raw_facet_mat, 1, rs_facet, "/")
+
+            extra_facet_cols <- setdiff(colnames(abund3), org_cols_facet)
+            if (length(extra_facet_cols) > 0) {
+              full_org_facet <- abund_org[index_wrap, , drop = FALSE]
+              rs_full_facet <- rowSums(full_org_facet, na.rm = TRUE)
+              rs_full_facet[rs_full_facet == 0] <- 1
+              for (ec in extra_facet_cols) {
+                rel_facet_mat[[ec]] <- abund3[[ec]] / rs_full_facet
+              }
+              rel_facet_mat <- rel_facet_mat[, colnames(abund3), drop = FALSE]
+            }
+          }
 
           facet_prev_frac <- colSums(rel_facet_mat > min_abund, na.rm = TRUE) / n_facet_samples
           keep_facet_taxa <- facet_prev_frac >= min_prev
